@@ -35,7 +35,7 @@ source "${CONFIG_FILE}"
 
 # Discover projects: collect full paths
 declare -a project_paths=()
-for base in "${SCRY_PATHS[@]}"; do
+for base in "${SCRY_PATHS[@]:-}"; do
   # Expand tilde/variables that may be in config
   base="${base/#\~/$HOME}"
   [[ -d "${base}" ]] || continue
@@ -59,6 +59,7 @@ sanitize() {
   # Strip leading/trailing underscores
   name="${name#_}"
   name="${name%_}"
+  [[ -n "${name}" ]] || name="project"
   echo "${name}"
 }
 
@@ -106,13 +107,14 @@ for i in "${!project_paths[@]}"; do
 done
 
 # Build fzf input: display folder name, but track index
-# Format: "<folder_name>\t<index>" — fzf shows only folder name
+# Format: "<folder_name> (<display_path>)\t<index>" — fzf shows only first field
 fzf_input=""
 declare -a folder_display=()
 for i in "${!project_paths[@]}"; do
   folder="${project_paths[$i]##*/}"
+  display_path="${project_paths[$i]/#$HOME/\~}"
   folder_display+=("${folder}")
-  fzf_input+="${folder}"$'\t'"${i}"$'\n'
+  fzf_input+="${folder} (${display_path})"$'\t'"${i}"$'\n'
 done
 
 # Sort alphabetically by folder name for display
@@ -122,7 +124,7 @@ sorted_input="$(printf '%s' "${fzf_input}" | sort -t$'\t' -k1,1)"
 selected="$(printf '%s' "${sorted_input}" | fzf \
   --with-nth=1 \
   --delimiter=$'\t' \
-  --prompt='  ' \
+  --prompt='Project: ' \
   --no-preview \
   --no-multi)" || exit 0
 
@@ -151,6 +153,7 @@ fi
 if [[ ${session_exists} -eq 0 ]]; then
   # Create new session
   tmux new-session -d -s "${target_session}" -c "${target_path}"
+  tmux set-option -t "${target_session}" mouse on
   tmux rename-window -t "${target_session}:0" "${target_folder}"
 fi
 
